@@ -75,6 +75,8 @@ public:
     static const uint8_t TLS_AES_128_GCM_SHA256[6];
     static const uint8_t TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384[6];
     static const uint8_t TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256[6];
+    static const uint8_t TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384[6];
+    static const uint8_t TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256[6];
     static const uint8_t TLS_DHE_RSA_WITH_AES_256_GCM_SHA384[6];
     static const uint8_t TLS_DHE_RSA_WITH_AES_128_GCM_SHA256[6];
     static const uint8_t TLS_RSA_WITH_AES_256_GCM_SHA384[6];

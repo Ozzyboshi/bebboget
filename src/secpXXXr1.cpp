@@ -268,8 +268,6 @@ JPoint Curve::jacobianMulAdd(JPoint const &p1, BigInteger const &n1,
 }
 
 int SecpR1::verify(bytez const &messageHash, uint8_t const *sigData, int len, bytez const &pubk) {
-    logme(L_DEBUG, "verify %s START", messageHash.size() == 32 ? "secp256r1" : "secp384r1");
-
     // DER signature format: SEQUENCE { r INTEGER, s INTEGER }
     // sigData[0] = 0x30 (SEQUENCE), sigData[1] = total length
     int tlen = sigData[1] & 0xff;
@@ -302,24 +300,6 @@ int SecpR1::verify(bytez const &messageHash, uint8_t const *sigData, int len, by
 
 
 int SecpR1::verify(bytez const &messageHash, bytez const &r, bytez const &s, bytez const &pubk) {
-    // Log start of verification, choose curve based on hash length
-    logme(L_DEBUG, "verify %s START", messageHash.size() == 32 ? "secp256r1" : "secp384r1");
-
-    Curve *c = nullptr;
-    int coordLen = 0;
-    switch (messageHash.size()) {
-        case 32: // SHA-256 -> secp256r1
-            c = &SECP256R1;
-            coordLen = 32;
-            break;
-        case 48: // SHA-384 -> secp384r1
-            c = &SECP384R1;
-            coordLen = 48;
-            break;
-        default: // unsupported curve
-            return false;
-    }
-
     // Handle SSL/TLS public key encoding:
     // Sometimes ASN.1 OCTET STRING adds a leading 0x00 before the uncompressed point marker (0x04).
     int offset = (pubk[0] == 0x00 ? 1 : 0);
@@ -327,15 +307,32 @@ int SecpR1::verify(bytez const &messageHash, bytez const &r, bytez const &s, byt
     // Must have uncompressed point marker (0x04)
     if (pubk[offset] != 0x04) return false;
 
-    // Check total length: 0x04 + X + Y
-    if (pubk.size() < offset + 1 + 2 * coordLen) return false;
+    // The curve is given by the key, 0x04 + X + Y, not by the hash: TLS 1.2
+    // servers may well sign with SHA-256 using a secp384r1 key.
+    Curve *c = nullptr;
+    int coordLen = (pubk.size() - offset - 1) / 2;
+    switch (coordLen) {
+        case 32:
+            c = &SECP256R1;
+            break;
+        case 48:
+            c = &SECP384R1;
+            break;
+        default: // unsupported curve
+            return false;
+    }
+
+    logme(L_DEBUG, "verify %s START", coordLen == 32 ? "secp256r1" : "secp384r1");
+
+    // A hash longer than the curve order is cut to its leftmost bytes.
+    int hashLen = messageHash.size() < coordLen ? messageHash.size() : coordLen;
 
     // Convert s to BigInteger and compute modular inverse (s^-1 mod N)
     BigInteger bs(1, s.begin(), s.size());
     BigInteger bsinv = bs.modInverse(c->N);
 
     // Convert message hash to BigInteger and multiply by s^-1 mod N
-    BigInteger bm(1, messageHash.begin(), messageHash.size());
+    BigInteger bm(1, messageHash.begin(), hashLen);
     BigInteger bmbi = bm.multiply(bsinv);
     BigInteger bminv = bmbi.mod(c->N);
 
@@ -363,7 +360,7 @@ int SecpR1::verify(bytez const &messageHash, bytez const &r, bytez const &s, byt
     // vx = w.x mod N
     BigInteger vx = w.x.mod(c->N);
 
-    logme(L_DEBUG, "verify %s STOP", messageHash.size() == 32 ? "secp256r1" : "secp384r1");
+    logme(L_DEBUG, "verify %s STOP", coordLen == 32 ? "secp256r1" : "secp384r1");
 
     // Signature valid if vx == r
     return br.equals(vx);

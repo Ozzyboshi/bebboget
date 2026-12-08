@@ -877,6 +877,7 @@ int Ssl3Client::verifySignature(bytez & ba, int off, MessageDigest *hsHash) {
 	md->update(message.begin(), message.size());
 	md->digest(messageHash.begin());
 	int ok = sloppy || SecpR1::verify(messageHash, sigData, ba.size() - off, n);
+	delete md;
 	if (!ok)
 		return SSL_ERR_VERIFY_FAILED;
 
@@ -925,7 +926,8 @@ int Ssl3Client::checkRSASignature(bytez &ba, int offset, MessageDigest *lastHsHa
 
 	if (versionMinor >= 3) {
 		hash = b[offset];
-		if (hash == 8) {
+		// rsa_pss (8, x) and ecdsa (x, 3): verifySignature handles both
+		if (hash == 8 || b[offset + 1] == 3) {
 			return verifySignature(ba, offset, lastHsHash);
 		}
 		if (hash != 2 && hash != 4)
